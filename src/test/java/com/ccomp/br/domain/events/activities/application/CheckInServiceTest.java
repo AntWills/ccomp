@@ -18,6 +18,7 @@ import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivity; //
 import com.ccomp.br.domain.events.enrollments.persistence.Enrollment;
 import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivityDslRepository;
 import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivityRepository;
+import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentRepository;
 import com.ccomp.br.module.qrcode.QRCode;
 import com.ccomp.br.shared.exceptions.AccessDeniedException;
 import com.ccomp.br.shared.exceptions.ConflictException;
@@ -58,6 +59,7 @@ class CheckInServiceTest {
     @Mock private CheckInMapper checkInMapper;
     @Mock private EventActivityRepository activityRepository;
     @Mock private EnrollmentActivityRepository enrollmentActivityRepository;
+    @Mock private EnrollmentRepository enrollmentRepository;
     @Mock private EnrollmentActivityDslRepository enrollmentActivityDslRepository;
     @Mock private EventCache eventCache;
     @Mock private EventAccessPolicy eventAccessPolicy;
@@ -357,10 +359,15 @@ class CheckInServiceTest {
         when(activityMock.getEventId()).thenReturn(eventId);
         when(eventCache.findById(eventId)).thenReturn(Optional.of(eventDTOMock));
         when(eventAccessPolicy.canEdit(eventDTOMock, userId)).thenReturn(true);
-        var unattended = EnrollmentActivity.builder().enrollmentId(101L).build();
-        var alreadyAttended = EnrollmentActivity.builder().enrollmentId(102L)
+        var confirmedEnrollment = mock(Enrollment.class);
+        var anotherConfirmedEnrollment = mock(Enrollment.class);
+        when(confirmedEnrollment.haveCheckIn()).thenReturn(false);
+        when(anotherConfirmedEnrollment.haveCheckIn()).thenReturn(false);
+        var unattended = EnrollmentActivity.builder().enrollmentId(101L).enrollment(confirmedEnrollment).build();
+        var alreadyAttended = EnrollmentActivity.builder().enrollmentId(102L).enrollment(mock(Enrollment.class))
                 .attendedAt(LocalDateTime.now(clock)).build();
-        var anotherUnattended = EnrollmentActivity.builder().enrollmentId(103L).build();
+        var anotherUnattended = EnrollmentActivity.builder().enrollmentId(103L)
+                .enrollment(anotherConfirmedEnrollment).build();
         when(enrollmentActivityRepository.findActiveByActivityId(activityId))
                 .thenReturn(java.util.List.of(unattended, alreadyAttended, anotherUnattended));
 
@@ -370,10 +377,11 @@ class CheckInServiceTest {
         verify(enrollmentActivityRepository).save(unattended);
         verify(enrollmentActivityRepository).save(anotherUnattended);
         verify(enrollmentActivityRepository, never()).save(alreadyAttended);
-        verify(rabbitTemplate).convertAndSend(RabbitMQConfig.EXCHANGE_NAME, CheckInChannel.ROUTING,
-                new CheckInMessageDTO(101L, activityId));
-        verify(rabbitTemplate).convertAndSend(RabbitMQConfig.EXCHANGE_NAME, CheckInChannel.ROUTING,
-                new CheckInMessageDTO(103L, activityId));
+        verify(confirmedEnrollment).checkIn(any(LocalDateTime.class));
+        verify(anotherConfirmedEnrollment).checkIn(any(LocalDateTime.class));
+        verify(enrollmentRepository).save(confirmedEnrollment);
+        verify(enrollmentRepository).save(anotherConfirmedEnrollment);
+        verify(rabbitTemplate, never()).convertAndSend(anyString(), anyString(), any(CheckInMessageDTO.class));
     }
 
     @Test

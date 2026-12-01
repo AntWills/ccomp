@@ -148,6 +148,25 @@ class EnrollmentActivityCancellationPersistenceTest {
         assertThat(result).allMatch(link -> !link.isCanceled() && link.getEnrollment().isActive());
     }
 
+    @Test
+    void findActiveByEventIdReturnsOnlyConfirmedAndCheckedInEnrollments() {
+        Fixture fixture = persistFixture(UUID.randomUUID(), EnumEnrollmentState.CONFIRMED, false, null);
+        enrollmentRepository.saveAndFlush(Enrollment.builder().event(fixture.event()).userId(UUID.randomUUID())
+                .status(EnumEnrollmentState.CHECKED_IN).build());
+        enrollmentRepository.saveAndFlush(Enrollment.builder().event(fixture.event()).userId(UUID.randomUUID())
+                .status(EnumEnrollmentState.CANCELED).build());
+        enrollmentRepository.saveAndFlush(Enrollment.builder().event(fixture.event()).userId(UUID.randomUUID())
+                .status(EnumEnrollmentState.BANNED).build());
+        entityManager.flush();
+        entityManager.clear();
+
+        var result = enrollmentRepository.findActiveByEventId(fixture.event().getId());
+
+        assertThat(result).hasSize(2).allMatch(Enrollment::isActive);
+        assertThat(result).extracting(Enrollment::getStatus)
+                .containsExactlyInAnyOrder(EnumEnrollmentState.CONFIRMED, EnumEnrollmentState.CHECKED_IN);
+    }
+
     private Fixture persistFixture(UUID userId, EnumEnrollmentState enrollmentState,
                                    boolean attended, LocalDateTime attendedAt) {
         Event event = eventRepository.saveAndFlush(Event.builder()

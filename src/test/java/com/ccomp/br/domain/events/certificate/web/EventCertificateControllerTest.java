@@ -431,6 +431,17 @@ class EventCertificateControllerTest {
     }
 
     @Test
+    void emailAllManualParticipantEventCertificates_returnsServiceSummary() throws Exception {
+        when(manualParticipantCertificateServices.sendEventCertificatesByEmail(50L, PARTICIPANT_ID))
+                .thenReturn("Certificados enviados: 4.");
+
+        mockMvc.perform(post("/api/events/50/certificates/manual/email/all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.response").value("Certificados enviados: 4."));
+        verify(manualParticipantCertificateServices).sendEventCertificatesByEmail(50L, PARTICIPANT_ID);
+    }
+
+    @Test
     void emailManualParticipantActivityCertificate_returnsSuccess() throws Exception {
         mockMvc.perform(post("/api/events/50/activities/77/enrollments/80/certificate/manual/email"))
                 .andExpect(status().isOk())

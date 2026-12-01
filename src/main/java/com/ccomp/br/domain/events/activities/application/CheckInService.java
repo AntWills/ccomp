@@ -15,6 +15,8 @@ import com.ccomp.br.domain.events.core.dto.EventDTO;
 import com.ccomp.br.domain.events.core.persistence.EventCache;
 import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivityDslRepository;
 import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivityRepository;
+import com.ccomp.br.domain.events.enrollments.persistence.Enrollment;
+import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentRepository;
 import com.ccomp.br.module.qrcode.QRCode;
 import com.ccomp.br.shared.exceptions.AccessDeniedException;
 import com.ccomp.br.shared.exceptions.DomainException;
@@ -41,6 +43,7 @@ public class CheckInService {
     private final CheckInMapper checkInMapper;
     private final EventActivityRepository activityRepository;
     private final EnrollmentActivityRepository enrollmentActivityRepository;
+    private final EnrollmentRepository enrollmentRepository;
     private final EnrollmentActivityDslRepository enrollmentActivityDslRepository;
     private final EventCache eventCache;
     private final EventAccessPolicy eventAccessPolicy;
@@ -54,6 +57,7 @@ public class CheckInService {
                           CheckInCache checkInCache, CheckInMapper checkInMapper,
                           EventActivityRepository activityRepository,
                           EnrollmentActivityRepository enrollmentActivityRepository,
+                          EnrollmentRepository enrollmentRepository,
                           EnrollmentActivityDslRepository enrollmentActivityDslRepository, EventCache eventCache,
                           EventAccessPolicy eventAccessPolicy, RabbitTemplate rabbitTemplate, Clock clock) {
         this.checkInRepository = checkInRepository;
@@ -61,6 +65,7 @@ public class CheckInService {
         this.checkInMapper = checkInMapper;
         this.activityRepository = activityRepository;
         this.enrollmentActivityRepository = enrollmentActivityRepository;
+        this.enrollmentRepository = enrollmentRepository;
         this.enrollmentActivityDslRepository = enrollmentActivityDslRepository;
         this.eventCache = eventCache;
         this.eventAccessPolicy = eventAccessPolicy;
@@ -173,8 +178,11 @@ public class CheckInService {
             if (activityEnrollment.haveCheckIn()) continue;
             activityEnrollment.makeAttendance(now);
             enrollmentActivityRepository.save(activityEnrollment);
-            rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_NAME, CheckInChannel.ROUTING,
-                    new CheckInMessageDTO(activityEnrollment.getEnrollmentId(), activityId));
+            Enrollment enrollment = activityEnrollment.getEnrollment();
+            if (!enrollment.haveCheckIn()) {
+                enrollment.checkIn(now);
+                enrollmentRepository.save(enrollment);
+            }
             marked++;
         }
         return marked;

@@ -118,7 +118,7 @@ public class CheckInController {
 
     @PostMapping("/activity/{activityId}/attendance/all")
     @Operation(summary = "Marca presença de todos os inscritos ativos da atividade",
-            description = "Operação de gerência. Registra presença para inscrições ativas no evento e não canceladas na atividade; presenças já registradas são mantidas.")
+            description = "Operação de gerência. Registra presença para inscrições ativas no evento e não canceladas na atividade, atualiza o check-in do evento sem enviar notificações; presenças já registradas são mantidas.")
     public ResponseEntity<MessageResponse> markAllAttendanceManually(@PathVariable long activityId,
             @AuthenticationPrincipal Jwt jwt) {
         int marked = checkInService.markAllActiveAttendanceManually(activityId, extractUserId(jwt));

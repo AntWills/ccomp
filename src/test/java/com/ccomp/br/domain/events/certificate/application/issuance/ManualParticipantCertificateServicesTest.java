@@ -212,6 +212,44 @@ class ManualParticipantCertificateServicesTest {
                 org.mockito.ArgumentMatchers.anyLong(), eq(MANAGER_ID));
     }
 
+    @Test
+    void sendsGeneralCertificatesInParallelOnlyToCheckedInEnrollments() {
+        when(eventCache.findById(EVENT_ID)).thenReturn(Optional.of(event));
+        when(accessPolicy.canEdit(event, MANAGER_ID)).thenReturn(true);
+        var eligible = mock(Enrollment.class);
+        when(eligible.getId()).thenReturn(91L);
+        when(eligible.haveCheckIn()).thenReturn(true);
+        var withoutCheckIn = mock(Enrollment.class);
+        when(withoutCheckIn.haveCheckIn()).thenReturn(false);
+        var failed = mock(Enrollment.class);
+        when(failed.getId()).thenReturn(93L);
+        when(failed.haveCheckIn()).thenReturn(true);
+        when(enrollmentRepository.findActiveByEventId(EVENT_ID)).thenReturn(List.of(eligible, withoutCheckIn, failed));
+
+        var serviceSpy = spy(services);
+        doAnswer(invocation -> {
+            if (invocation.getArgument(1, Long.class).equals(93L)) throw new IllegalStateException("mail failure");
+            return null;
+        }).when(serviceSpy).sendEventCertificateByEmail(eq(EVENT_ID), org.mockito.ArgumentMatchers.anyLong(),
+                eq(MANAGER_ID));
+
+        String result = serviceSpy.sendEventCertificatesByEmail(EVENT_ID, MANAGER_ID);
+
+        assertThat(result).isEqualTo("Certificados enviados: 1. Inscrições sem check-in ignoradas: 1. Falhas no envio: 1.");
+        verify(serviceSpy, times(2)).sendEventCertificateByEmail(eq(EVENT_ID),
+                org.mockito.ArgumentMatchers.anyLong(), eq(MANAGER_ID));
+    }
+
+    @Test
+    void generalCertificateBatchRequiresEventEditPermission() {
+        when(eventCache.findById(EVENT_ID)).thenReturn(Optional.of(event));
+        when(accessPolicy.canEdit(event, MANAGER_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> services.sendEventCertificatesByEmail(EVENT_ID, MANAGER_ID))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(enrollmentRepository, org.mockito.Mockito.never()).findActiveByEventId(EVENT_ID);
+    }
+
     private EnrollmentActivity eligibleActivityEnrollment(Long enrollmentId) {
         var enrollment = mock(Enrollment.class);
         when(enrollment.haveCheckIn()).thenReturn(true);

@@ -91,6 +91,15 @@ public class EventCertificateManualController {
         return ResponseEntity.ok(new MessageResponse("Certificado enviado por e-mail."));
     }
 
+    @Operation(summary = "Enviar certificados gerais do evento para todos os inscritos elegíveis",
+            description = "Gera e envia por e-mail o certificado geral aos inscritos ativos que fizeram check-in no evento. Inscrições ativas sem check-in são ignoradas. Requer permissão de edição do evento.")
+    @PostMapping(value = "/{eventId}/certificates/manual/email/all")
+    public ResponseEntity<MessageResponse> emailAllManualEventParticipantCertificates(@PathVariable Long eventId,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(new MessageResponse(participantCertificateServices
+                .sendEventCertificatesByEmail(eventId, extractUserId(jwt))));
+    }
+
     @Operation(summary = "Enviar por e-mail certificado manual de participante da atividade",
             description = "Para que serve: gera o certificado da atividade e envia o PNG como anexo para o e-mail da conta da pessoa inscrita.\n\nComo usar: informe `eventId`, `activityId` e `enrollmentId`; não há corpo na requisição. A inscrição não pode estar cancelada e precisa ter check-in no evento e presença registrada na atividade; o evento deve ter terminado e não estar cancelado.\n\nQuem pode usar: owner, editor ativo ou outra pessoa autorizada a editar o evento.")
     @ApiResponses({

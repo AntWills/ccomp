@@ -38,6 +38,11 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
     long countByEventIdAndStatusIn(Long eventId,
             Collection<EnumEnrollmentState> statuses);
 
+    @Query("select e from Enrollment e where e.event.id = :eventId " +
+            "and e.status in (com.ccomp.br.domain.events.enrollments.enums.EnumEnrollmentState.CONFIRMED, " +
+            "com.ccomp.br.domain.events.enrollments.enums.EnumEnrollmentState.CHECKED_IN)")
+    List<Enrollment> findActiveByEventId(@Param("eventId") Long eventId);
+
     boolean existsByUserIdAndEvent(UUID userId, Event event);
     void deleteByUserIdAndEvent(UUID userId, Event event);
 }
