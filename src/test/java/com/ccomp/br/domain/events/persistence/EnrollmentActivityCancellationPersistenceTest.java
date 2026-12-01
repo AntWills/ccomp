@@ -126,6 +126,28 @@ class EnrollmentActivityCancellationPersistenceTest {
         assertThat(enrollmentActivityDslRepository.countActiveByActivityId(fixture.activity().getId())).isZero();
     }
 
+    @Test
+    void findActiveByActivityIdExcludesCanceledLinksAndInactiveEventEnrollments() {
+        Fixture eligible = persistFixture(UUID.randomUUID(), EnumEnrollmentState.CONFIRMED, false, null);
+        Enrollment canceledLinkEnrollment = enrollmentRepository.saveAndFlush(Enrollment.builder()
+                .event(eligible.event()).userId(UUID.randomUUID()).status(EnumEnrollmentState.CHECKED_IN).build());
+        Enrollment inactiveEventEnrollment = enrollmentRepository.saveAndFlush(Enrollment.builder()
+                .event(eligible.event()).userId(UUID.randomUUID()).status(EnumEnrollmentState.CANCELED).build());
+        EnrollmentActivity canceledLink = EnrollmentActivity.builder()
+                .enrollment(canceledLinkEnrollment).activity(eligible.activity()).canceled(true).build();
+        enrollmentActivityRepository.saveAndFlush(canceledLink);
+        enrollmentActivityRepository.saveAndFlush(EnrollmentActivity.builder()
+                .enrollment(inactiveEventEnrollment).activity(eligible.activity()).build());
+        entityManager.flush();
+        entityManager.clear();
+
+        var result = enrollmentActivityRepository.findActiveByActivityId(eligible.activity().getId());
+
+        assertThat(result).extracting(EnrollmentActivity::getEnrollmentId)
+                .containsExactly(eligible.enrollment().getId());
+        assertThat(result).allMatch(link -> !link.isCanceled() && link.getEnrollment().isActive());
+    }
+
     private Fixture persistFixture(UUID userId, EnumEnrollmentState enrollmentState,
                                    boolean attended, LocalDateTime attendedAt) {
         Event event = eventRepository.saveAndFlush(Event.builder()

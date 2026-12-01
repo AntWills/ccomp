@@ -440,6 +440,18 @@ class EventCertificateControllerTest {
     }
 
     @Test
+    void emailAllManualParticipantActivityCertificates_returnsServiceSummary() throws Exception {
+        when(manualParticipantCertificateServices.sendActivityCertificatesByEmail(50L, 77L, PARTICIPANT_ID))
+                .thenReturn("Certificados enviados: 3.");
+
+        mockMvc.perform(post("/api/events/50/activities/77/certificates/manual/email/all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.response").value("Certificados enviados: 3."));
+        verify(manualParticipantCertificateServices)
+                .sendActivityCertificatesByEmail(50L, 77L, PARTICIPANT_ID);
+    }
+
+    @Test
     void uploadCoverTemplate_validFile_returnsSuccess() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "cover.png", "image/png", new byte[]{1, 2, 3});
 

@@ -350,4 +350,41 @@ class CheckInServiceTest {
                     .hasMessage("O usuário não está inscrito na atividade.");
         }
     }
+
+    @Test
+    void marksEveryActiveUnattendedActivityEnrollmentAndPublishesAttendanceEvents() {
+        when(activityRepository.findById(activityId)).thenReturn(Optional.of(activityMock));
+        when(activityMock.getEventId()).thenReturn(eventId);
+        when(eventCache.findById(eventId)).thenReturn(Optional.of(eventDTOMock));
+        when(eventAccessPolicy.canEdit(eventDTOMock, userId)).thenReturn(true);
+        var unattended = EnrollmentActivity.builder().enrollmentId(101L).build();
+        var alreadyAttended = EnrollmentActivity.builder().enrollmentId(102L)
+                .attendedAt(LocalDateTime.now(clock)).build();
+        var anotherUnattended = EnrollmentActivity.builder().enrollmentId(103L).build();
+        when(enrollmentActivityRepository.findActiveByActivityId(activityId))
+                .thenReturn(java.util.List.of(unattended, alreadyAttended, anotherUnattended));
+
+        int marked = checkInService.markAllActiveAttendanceManually(activityId, userId);
+
+        assertThat(marked).isEqualTo(2);
+        verify(enrollmentActivityRepository).save(unattended);
+        verify(enrollmentActivityRepository).save(anotherUnattended);
+        verify(enrollmentActivityRepository, never()).save(alreadyAttended);
+        verify(rabbitTemplate).convertAndSend(RabbitMQConfig.EXCHANGE_NAME, CheckInChannel.ROUTING,
+                new CheckInMessageDTO(101L, activityId));
+        verify(rabbitTemplate).convertAndSend(RabbitMQConfig.EXCHANGE_NAME, CheckInChannel.ROUTING,
+                new CheckInMessageDTO(103L, activityId));
+    }
+
+    @Test
+    void bulkAttendanceRequiresEventEditPermission() {
+        when(activityRepository.findById(activityId)).thenReturn(Optional.of(activityMock));
+        when(activityMock.getEventId()).thenReturn(eventId);
+        when(eventCache.findById(eventId)).thenReturn(Optional.of(eventDTOMock));
+        when(eventAccessPolicy.canEdit(eventDTOMock, userId)).thenReturn(false);
+
+        assertThatThrownBy(() -> checkInService.markAllActiveAttendanceManually(activityId, userId))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(enrollmentActivityRepository, never()).findActiveByActivityId(any());
+    }
 }

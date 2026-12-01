@@ -29,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -92,21 +93,33 @@ public class ManualParticipantCertificateServices {
                 .filter(item -> eventId.equals(item.eventId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Atividade não encontrada neste evento."));
         var enrollments = enrollmentActivityRepository.findActiveByActivityId(activityId);
-        int sent = 0;
         int skipped = 0;
-        int failed = 0;
+        var eligibleEnrollmentIds = new java.util.ArrayList<Long>();
         for (var activityEnrollment : enrollments) {
             if (!activityEnrollment.haveCheckIn() || !activityEnrollment.getEnrollment().haveCheckIn()) {
                 skipped++;
                 continue;
             }
-            try {
-                sendActivityCertificateByEmail(eventId, activityId, activityEnrollment.getEnrollmentId(), requesterId);
-                sent++;
-            } catch (RuntimeException exception) {
-                failed++;
-                log.warn("Falha ao enviar certificado da atividade {} para a inscrição {}",
-                        activityId, activityEnrollment.getEnrollmentId(), exception);
+            eligibleEnrollmentIds.add(activityEnrollment.getEnrollmentId());
+        }
+
+        int sent = 0;
+        int failed = 0;
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var sends = eligibleEnrollmentIds.stream().map(enrollmentId -> CompletableFuture.supplyAsync(() -> {
+                try {
+                    sendActivityCertificateByEmail(eventId, activityId, enrollmentId, requesterId);
+                    return true;
+                } catch (RuntimeException exception) {
+                    log.warn("Falha ao enviar certificado da atividade {} para a inscrição {}",
+                            activityId, enrollmentId, exception);
+                    return false;
+                }
+            }, executor)).toList();
+            CompletableFuture.allOf(sends.toArray(CompletableFuture[]::new)).join();
+            for (var send : sends) {
+                if (send.join()) sent++;
+                else failed++;
             }
         }
         return "Certificados enviados: " + sent + ". Inscrições sem presença elegível ignoradas: " + skipped
