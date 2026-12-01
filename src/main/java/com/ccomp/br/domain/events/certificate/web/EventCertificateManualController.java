@@ -107,6 +107,15 @@ public class EventCertificateManualController {
         return ResponseEntity.ok(new MessageResponse("Certificado enviado por e-mail."));
     }
 
+    @Operation(summary = "Enviar certificados da atividade para todos os participantes elegíveis",
+            description = "Envia o certificado individual da atividade por e-mail a cada inscrição ativa com presença registrada na atividade e check-in confirmado no evento. Inscrições sem esses registros são ignoradas. Requer permissão de edição do evento.")
+    @PostMapping(value = "/{eventId}/activities/{activityId}/certificates/manual/email/all")
+    public ResponseEntity<MessageResponse> emailAllManualActivityParticipantCertificates(@PathVariable Long eventId,
+            @PathVariable Long activityId, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(new MessageResponse(participantCertificateServices
+                .sendActivityCertificatesByEmail(eventId, activityId, extractUserId(jwt))));
+    }
+
     @Operation(summary = "Emitir manualmente certificado de ministrante ou convidado",
             description = "Para que serve: emite e baixa manualmente um certificado de ministrante ou de convidado apresentador.\n\nComo usar: envie um JSON com exatamente uma destas opções: `instructor_id` para certificado geral do ministrante; `instructor_id` e `activity_id` para o certificado desse vínculo na atividade; ou `activity_id` e `event_guest_id` para o convidado `PRESENTER` confirmado nessa atividade. Não combine `instructor_id` com `event_guest_id`. Use o ID `EventGuest` em `event_guest_id`, não o ID do vínculo `ActivityGuest`. O convidado não precisa ter conta associada. A emissão usa os templates configurados. Para ministrante geral com conta, a carga soma a configuração geral do evento às atividades em que a conta tem vínculo confirmado; sem conta, usa a carga geral configurada mais a atividade vinculada. Na emissão específica, considera somente a carga da atividade. Emissões manuais de ministrante/convidado não criam código público de validação.\n\nQuem pode usar: pessoas autenticadas com permissão de edição do evento. O evento deve estar encerrado e não cancelado.")
     @ApiResponses({

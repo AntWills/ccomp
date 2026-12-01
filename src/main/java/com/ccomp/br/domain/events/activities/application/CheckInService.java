@@ -157,4 +157,26 @@ public class CheckInService {
                 CheckInChannel.ROUTING,
                 new CheckInMessageDTO(enrollmentId, activityId));
     }
+
+    @Transactional
+    public int markAllActiveAttendanceManually(long activityId, UUID managerId) {
+        EventActivity activity = activityRepository.findById(activityId)
+                .orElseThrow(() -> new ResourceNotFoundException("Atividade não encontrada."));
+        EventDTO event = eventCache.findById(activity.getEventId())
+                .orElseThrow(() -> new ResourceNotFoundException("Evento não existe."));
+        if (!eventAccessPolicy.canEdit(event, managerId))
+            throw new AccessDeniedException("O usuário não tem permissão para acessar este recurso.");
+
+        int marked = 0;
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (var activityEnrollment : enrollmentActivityRepository.findActiveByActivityId(activityId)) {
+            if (activityEnrollment.haveCheckIn()) continue;
+            activityEnrollment.makeAttendance(now);
+            enrollmentActivityRepository.save(activityEnrollment);
+            rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_NAME, CheckInChannel.ROUTING,
+                    new CheckInMessageDTO(activityEnrollment.getEnrollmentId(), activityId));
+            marked++;
+        }
+        return marked;
+    }
 }

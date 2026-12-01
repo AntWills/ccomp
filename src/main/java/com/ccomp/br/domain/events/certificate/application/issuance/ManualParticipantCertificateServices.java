@@ -24,6 +24,7 @@ import com.ccomp.br.shared.dto.SendMailDTO;
 import com.ccomp.br.shared.exceptions.AccessDeniedException;
 import com.ccomp.br.shared.exceptions.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @Service
+@Slf4j
 public class ManualParticipantCertificateServices {
     private final EventCache eventCache;
     private final EventAccessPolicy accessPolicy;
@@ -82,6 +84,33 @@ public class ManualParticipantCertificateServices {
                 "Olá! Segue em anexo seu certificado da atividade <strong>%s</strong>, do evento <strong>%s</strong>."
                         .formatted(escapeHtml(activity.title()), escapeHtml(event.title())),
                 certificate.fileName(), certificate.file());
+    }
+
+    public String sendActivityCertificatesByEmail(Long eventId, Long activityId, UUID requesterId) {
+        authorize(eventId, requesterId);
+        var activity = activityCache.findById(activityId)
+                .filter(item -> eventId.equals(item.eventId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Atividade não encontrada neste evento."));
+        var enrollments = enrollmentActivityRepository.findActiveByActivityId(activityId);
+        int sent = 0;
+        int skipped = 0;
+        int failed = 0;
+        for (var activityEnrollment : enrollments) {
+            if (!activityEnrollment.haveCheckIn() || !activityEnrollment.getEnrollment().haveCheckIn()) {
+                skipped++;
+                continue;
+            }
+            try {
+                sendActivityCertificateByEmail(eventId, activityId, activityEnrollment.getEnrollmentId(), requesterId);
+                sent++;
+            } catch (RuntimeException exception) {
+                failed++;
+                log.warn("Falha ao enviar certificado da atividade {} para a inscrição {}",
+                        activityId, activityEnrollment.getEnrollmentId(), exception);
+            }
+        }
+        return "Certificados enviados: " + sent + ". Inscrições sem presença elegível ignoradas: " + skipped
+                + ". Falhas no envio: " + failed + ".";
     }
 
     public GeneratedCertificate buildEventCertificate(Long eventId, Long enrollmentId, UUID requesterId) {
