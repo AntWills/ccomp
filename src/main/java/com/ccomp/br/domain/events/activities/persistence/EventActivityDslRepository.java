@@ -143,6 +143,28 @@ public class EventActivityDslRepository {
                 .fetch();
     }
 
+    public List<ActivityDTO> findUserSubscriptionsWithCursor(UUID userId, Long eventId,
+            @Nullable EventActivityCursor cursor, int limit) {
+        BooleanBuilder whereClause = new BooleanBuilder();
+        whereClause.and(eventActivity.event.id.eq(eventId));
+        whereClause.and(enrollment.status.in(EnumEnrollmentState.CONFIRMED, EnumEnrollmentState.CHECKED_IN));
+        whereClause.and(enrollment.userId.eq(userId));
+        whereClause.and(enrollmentActivity.canceled.isFalse());
+        if (cursor != null && cursor.displayOrder() != null && cursor.id() != null) {
+            whereClause.and(eventActivity.displayOrder.gt(cursor.displayOrder())
+                    .or(eventActivity.displayOrder.eq(cursor.displayOrder()).and(eventActivity.id.lt(cursor.id()))));
+        }
+        return queryFactory.select(Projections.constructor(ActivityDTO.class,
+                        eventActivity.id, eventActivity.event.id, eventActivity.title, eventActivity.description,
+                        eventActivity.displayOrder, eventActivity.location, eventActivity.startDate,
+                        eventActivity.endDate, eventActivity.workloadHours, eventActivity.registrationPolicy,
+                        eventActivity.type, eventActivity.createdAt, eventActivity.event.timeZone,
+                        eventActivity.maxCapacity))
+                .from(eventActivity).innerJoin(eventActivity.enrollments, enrollmentActivity)
+                .innerJoin(enrollmentActivity.enrollment, enrollment).where(whereClause)
+                .orderBy(eventActivity.displayOrder.asc(), eventActivity.id.desc()).limit(limit).fetch();
+    }
+
     public boolean existsSchedulingConflict(UUID userId, EventActivity activity) {
         if (activity.getStartDate() == null || activity.getEndDate() == null)
             return false;

@@ -81,6 +81,41 @@ class EventActivityDslRepositoryTest {
                 .isEqualTo("Organização de teste");
     }
 
+    @Test
+    void listsTargetUsersActiveActivitySubscriptionsWithCursorAndFiltersCanceledLinks() {
+        UUID targetUserId = UUID.randomUUID();
+        Event event = Event.builder().title("Inscrições por usuário")
+                .slug("subscriptions-user-" + UUID.randomUUID())
+                .category(EnumEventCategory.ACADEMIC_EDUCATIONAL).format(EnumEventFormat.IN_PERSON)
+                .ownerId(UUID.randomUUID()).build();
+        entityManager.persist(event);
+        var first = activity(event, "Primeira atividade", null);
+        first.setDisplayOrder(1L);
+        var second = activity(event, "Segunda atividade", null);
+        second.setDisplayOrder(2L);
+        entityManager.persist(first);
+        entityManager.persist(second);
+        var enrollment = Enrollment.builder().event(event).userId(targetUserId)
+                .status(EnumEnrollmentState.CONFIRMED).build();
+        var otherEnrollment = Enrollment.builder().event(event).userId(UUID.randomUUID())
+                .status(EnumEnrollmentState.CONFIRMED).build();
+        entityManager.persist(enrollment);
+        entityManager.persist(otherEnrollment);
+        entityManager.persist(EnrollmentActivity.builder().enrollment(enrollment).activity(first).build());
+        entityManager.persist(EnrollmentActivity.builder().enrollment(enrollment).activity(second).canceled(true).build());
+        entityManager.persist(EnrollmentActivity.builder().enrollment(otherEnrollment).activity(second).build());
+        entityManager.flush();
+        entityManager.clear();
+
+        var page = eventActivityDslRepository.findUserSubscriptionsWithCursor(
+                targetUserId, event.getId(), null, 10);
+
+        assertThat(page).extracting(ActivityDTO::title).containsExactly("Primeira atividade");
+        var nextPage = eventActivityDslRepository.findUserSubscriptionsWithCursor(targetUserId, event.getId(),
+                new EventActivityCursor(1L, page.getFirst().id()), 10);
+        assertThat(nextPage).isEmpty();
+    }
+
     private EventActivity activity(Event event, String title, BigDecimal workloadHours) {
         return EventActivity.builder()
                 .title(title)

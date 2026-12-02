@@ -116,6 +116,15 @@ public class CheckInController {
         return ResponseEntity.ok(new MessageResponse("Presença registrada com sucesso."));
     }
 
+    @PostMapping("/activity/{activityId}/attendance/all")
+    @Operation(summary = "Marca presença de todos os inscritos ativos da atividade",
+            description = "Operação de gerência. Registra presença para inscrições ativas no evento e não canceladas na atividade, atualiza o check-in do evento sem enviar notificações; presenças já registradas são mantidas.")
+    public ResponseEntity<MessageResponse> markAllAttendanceManually(@PathVariable long activityId,
+            @AuthenticationPrincipal Jwt jwt) {
+        int marked = checkInService.markAllActiveAttendanceManually(activityId, extractUserId(jwt));
+        return ResponseEntity.ok(new MessageResponse("Presença registrada para " + marked + " inscrito(s)."));
+    }
+
     private UUID extractUserId(Jwt jwt) {
         return Optional.ofNullable(jwt)
                 .map(Jwt::getSubject)

@@ -9,6 +9,7 @@ import com.ccomp.br.domain.events.enrollments.dto.UserActivitySummaryDTO;
 import com.ccomp.br.domain.events.enrollments.dto.EnrollmentActivityCursor;
 import com.ccomp.br.domain.events.enrollments.dto.ActivityEnrollmentSearchResult;
 import com.ccomp.br.domain.events.core.persistence.Event;
+import com.ccomp.br.domain.events.core.persistence.EventRepository;
 import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivity;
 import com.ccomp.br.domain.events.enrollments.persistence.Enrollment;
 import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivityDslRepository;
@@ -43,6 +44,7 @@ public class ActivitiesEnrollmentsServices {
     private final EventAccessPolicy eventAccessPolicy;
     private final EventMapper eventMapper;
     private final Clock clock;
+    private final EventRepository eventRepository;
 
     public ActivitiesEnrollmentsServices(
             EventActivityRepository activityRepository,
@@ -50,7 +52,8 @@ public class ActivitiesEnrollmentsServices {
             EnrollmentActivityRepository enrollmentActivityRepository,
             EnrollmentActivityDslRepository enrollmentActivityDslRepository,
             EventActivityDslRepository eventActivityDslRepository,
-            EventAccessPolicy eventAccessPolicy, EventMapper eventMapper, Clock clock) {
+            EventAccessPolicy eventAccessPolicy, EventMapper eventMapper, Clock clock,
+            EventRepository eventRepository) {
         this.activityRepository = activityRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.enrollmentActivityRepository = enrollmentActivityRepository;
@@ -59,6 +62,7 @@ public class ActivitiesEnrollmentsServices {
         this.eventAccessPolicy = eventAccessPolicy;
         this.eventMapper = eventMapper;
         this.clock = clock;
+        this.eventRepository = eventRepository;
     }
 
     @Transactional
@@ -182,6 +186,21 @@ public class ActivitiesEnrollmentsServices {
                 finalPageLimit,
                 ea -> new EventActivityCursor(ea.displayOrder(), ea.id())
         );
+    }
+
+    @Transactional(readOnly = true)
+    public CursorPage<ActivityDTO> listUserSubscriptionsByCursor(UUID managerId, Long eventId, UUID targetUserId,
+            String cursor, int pageLimit) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Evento não encontrado."));
+        if (!eventAccessPolicy.canEdit(eventMapper.eventToEventDTO(event, LocalDateTime.now(clock)), managerId))
+            throw new AccessDeniedException("Você não possui permissão para visualizar as inscrições do evento.");
+        int finalPageLimit = Math.min(pageLimit, 50);
+        EventActivityCursor decoded = CursorUtils.decode(cursor, EventActivityCursor.class);
+        List<ActivityDTO> results = eventActivityDslRepository.findUserSubscriptionsWithCursor(
+                targetUserId, eventId, decoded, finalPageLimit + 1);
+        return CursorUtils.buildPage(results, finalPageLimit,
+                activity -> new EventActivityCursor(activity.displayOrder(), activity.id()));
     }
 
     @Transactional(readOnly = true)

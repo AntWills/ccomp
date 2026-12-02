@@ -1,6 +1,7 @@
 package com.ccomp.br.domain.events.activities.web;
 
 import com.ccomp.br.domain.events.shared.application.ActivitiesEnrollmentsServices;
+import com.ccomp.br.domain.events.activities.dto.ActivityDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -48,6 +49,19 @@ class ActivitiesEnrollmentsControllerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(service).findAllUsersFromActivity(managerId, 31L, "cursor-token", 20, "ana silva");
+    }
+
+    @Test
+    void managerUserSubscriptionsEndpointForwardsTargetUserAndPagination() {
+        UUID managerId = UUID.randomUUID();
+        UUID targetUserId = UUID.randomUUID();
+        when(service.listUserSubscriptionsByCursor(managerId, 4L, targetUserId, "cursor", 15))
+                .thenReturn(new CursorPage<ActivityDTO>(List.of(), null, null));
+
+        var response = controller.getUserSubscribedActivities(4L, targetUserId, "cursor", 15, jwt(managerId));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(service).listUserSubscriptionsByCursor(managerId, 4L, targetUserId, "cursor", 15);
     }
 
     @Test

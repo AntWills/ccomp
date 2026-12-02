@@ -308,6 +308,37 @@ class ActivitiesEnrollmentsServicesTest {
     }
 
     @Test
+    void managerCanListActivitiesForAnotherUsersActiveSubscriptions() {
+        UUID targetUserId = UUID.randomUUID();
+        Event event = mock(Event.class);
+        EventDTO eventDTO = mock(EventDTO.class);
+        ActivityDTO activity = mock(ActivityDTO.class);
+        when(eventRepository.findById(4L)).thenReturn(Optional.of(event));
+        when(eventMapper.eventToEventDTO(eq(event), any())).thenReturn(eventDTO);
+        when(eventAccessPolicy.canEdit(eventDTO, userId)).thenReturn(true);
+        when(eventActivityDslRepository.findUserSubscriptionsWithCursor(targetUserId, 4L, null, 11))
+                .thenReturn(List.of(activity));
+
+        var page = service.listUserSubscriptionsByCursor(userId, 4L, targetUserId, null, 10);
+
+        assertThat(page.content()).containsExactly(activity);
+        verify(eventActivityDslRepository).findUserSubscriptionsWithCursor(targetUserId, 4L, null, 11);
+    }
+
+    @Test
+    void deniesListingAnotherUsersActivitiesWithoutEventEditPermission() {
+        Event event = mock(Event.class);
+        EventDTO eventDTO = mock(EventDTO.class);
+        when(eventRepository.findById(4L)).thenReturn(Optional.of(event));
+        when(eventMapper.eventToEventDTO(eq(event), any())).thenReturn(eventDTO);
+        when(eventAccessPolicy.canEdit(eventDTO, userId)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.listUserSubscriptionsByCursor(
+                userId, 4L, UUID.randomUUID(), null, 10)).isInstanceOf(AccessDeniedException.class);
+        verify(eventActivityDslRepository, never()).findUserSubscriptionsWithCursor(any(), any(), any(), anyInt());
+    }
+
+    @Test
     void listConflictingActivitiesUsesActivityAndCursorQuery() {
         EventActivity activity = mock(EventActivity.class);
         when(activityRepository.findById(9L)).thenReturn(Optional.of(activity));

@@ -18,6 +18,7 @@ import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivity; //
 import com.ccomp.br.domain.events.enrollments.persistence.Enrollment;
 import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivityDslRepository;
 import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentActivityRepository;
+import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentRepository;
 import com.ccomp.br.module.qrcode.QRCode;
 import com.ccomp.br.shared.exceptions.AccessDeniedException;
 import com.ccomp.br.shared.exceptions.ConflictException;
@@ -58,6 +59,7 @@ class CheckInServiceTest {
     @Mock private CheckInMapper checkInMapper;
     @Mock private EventActivityRepository activityRepository;
     @Mock private EnrollmentActivityRepository enrollmentActivityRepository;
+    @Mock private EnrollmentRepository enrollmentRepository;
     @Mock private EnrollmentActivityDslRepository enrollmentActivityDslRepository;
     @Mock private EventCache eventCache;
     @Mock private EventAccessPolicy eventAccessPolicy;
@@ -349,5 +351,48 @@ class CheckInServiceTest {
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessage("O usuário não está inscrito na atividade.");
         }
+    }
+
+    @Test
+    void marksEveryActiveUnattendedActivityEnrollmentAndPublishesAttendanceEvents() {
+        when(activityRepository.findById(activityId)).thenReturn(Optional.of(activityMock));
+        when(activityMock.getEventId()).thenReturn(eventId);
+        when(eventCache.findById(eventId)).thenReturn(Optional.of(eventDTOMock));
+        when(eventAccessPolicy.canEdit(eventDTOMock, userId)).thenReturn(true);
+        var confirmedEnrollment = mock(Enrollment.class);
+        var anotherConfirmedEnrollment = mock(Enrollment.class);
+        when(confirmedEnrollment.haveCheckIn()).thenReturn(false);
+        when(anotherConfirmedEnrollment.haveCheckIn()).thenReturn(false);
+        var unattended = EnrollmentActivity.builder().enrollmentId(101L).enrollment(confirmedEnrollment).build();
+        var alreadyAttended = EnrollmentActivity.builder().enrollmentId(102L).enrollment(mock(Enrollment.class))
+                .attendedAt(LocalDateTime.now(clock)).build();
+        var anotherUnattended = EnrollmentActivity.builder().enrollmentId(103L)
+                .enrollment(anotherConfirmedEnrollment).build();
+        when(enrollmentActivityRepository.findActiveByActivityId(activityId))
+                .thenReturn(java.util.List.of(unattended, alreadyAttended, anotherUnattended));
+
+        int marked = checkInService.markAllActiveAttendanceManually(activityId, userId);
+
+        assertThat(marked).isEqualTo(2);
+        verify(enrollmentActivityRepository).save(unattended);
+        verify(enrollmentActivityRepository).save(anotherUnattended);
+        verify(enrollmentActivityRepository, never()).save(alreadyAttended);
+        verify(confirmedEnrollment).checkIn(any(LocalDateTime.class));
+        verify(anotherConfirmedEnrollment).checkIn(any(LocalDateTime.class));
+        verify(enrollmentRepository).save(confirmedEnrollment);
+        verify(enrollmentRepository).save(anotherConfirmedEnrollment);
+        verify(rabbitTemplate, never()).convertAndSend(anyString(), anyString(), any(CheckInMessageDTO.class));
+    }
+
+    @Test
+    void bulkAttendanceRequiresEventEditPermission() {
+        when(activityRepository.findById(activityId)).thenReturn(Optional.of(activityMock));
+        when(activityMock.getEventId()).thenReturn(eventId);
+        when(eventCache.findById(eventId)).thenReturn(Optional.of(eventDTOMock));
+        when(eventAccessPolicy.canEdit(eventDTOMock, userId)).thenReturn(false);
+
+        assertThatThrownBy(() -> checkInService.markAllActiveAttendanceManually(activityId, userId))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(enrollmentActivityRepository, never()).findActiveByActivityId(any());
     }
 }

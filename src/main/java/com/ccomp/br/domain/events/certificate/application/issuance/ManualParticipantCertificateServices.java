@@ -24,15 +24,18 @@ import com.ccomp.br.shared.dto.SendMailDTO;
 import com.ccomp.br.shared.exceptions.AccessDeniedException;
 import com.ccomp.br.shared.exceptions.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
+@Slf4j
 public class ManualParticipantCertificateServices {
     private final EventCache eventCache;
     private final EventAccessPolicy accessPolicy;
@@ -70,6 +73,42 @@ public class ManualParticipantCertificateServices {
                 certificate.fileName(), certificate.file());
     }
 
+    public String sendEventCertificatesByEmail(Long eventId, UUID requesterId) {
+        authorize(eventId, requesterId);
+        var enrollments = enrollmentRepository.findActiveByEventId(eventId);
+        int skipped = 0;
+        var eligibleEnrollmentIds = new java.util.ArrayList<Long>();
+        for (var enrollment : enrollments) {
+            if (!enrollment.haveCheckIn()) {
+                skipped++;
+                continue;
+            }
+            eligibleEnrollmentIds.add(enrollment.getId());
+        }
+
+        int sent = 0;
+        int failed = 0;
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var sends = eligibleEnrollmentIds.stream().map(enrollmentId -> CompletableFuture.supplyAsync(() -> {
+                try {
+                    sendEventCertificateByEmail(eventId, enrollmentId, requesterId);
+                    return true;
+                } catch (RuntimeException exception) {
+                    log.warn("Falha ao enviar certificado do evento {} para a inscrição {}",
+                            eventId, enrollmentId, exception);
+                    return false;
+                }
+            }, executor)).toList();
+            CompletableFuture.allOf(sends.toArray(CompletableFuture[]::new)).join();
+            for (var send : sends) {
+                if (send.join()) sent++;
+                else failed++;
+            }
+        }
+        return "Certificados enviados: " + sent + ". Inscrições sem check-in ignoradas: " + skipped
+                + ". Falhas no envio: " + failed + ".";
+    }
+
     public void sendActivityCertificateByEmail(Long eventId, Long activityId, Long enrollmentId, UUID requesterId) {
         var certificate = buildActivityCertificate(eventId, activityId, enrollmentId, requesterId);
         var enrollment = findEnrollment(eventId, enrollmentId);
@@ -82,6 +121,45 @@ public class ManualParticipantCertificateServices {
                 "Olá! Segue em anexo seu certificado da atividade <strong>%s</strong>, do evento <strong>%s</strong>."
                         .formatted(escapeHtml(activity.title()), escapeHtml(event.title())),
                 certificate.fileName(), certificate.file());
+    }
+
+    public String sendActivityCertificatesByEmail(Long eventId, Long activityId, UUID requesterId) {
+        authorize(eventId, requesterId);
+        var activity = activityCache.findById(activityId)
+                .filter(item -> eventId.equals(item.eventId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Atividade não encontrada neste evento."));
+        var enrollments = enrollmentActivityRepository.findActiveByActivityId(activityId);
+        int skipped = 0;
+        var eligibleEnrollmentIds = new java.util.ArrayList<Long>();
+        for (var activityEnrollment : enrollments) {
+            if (!activityEnrollment.haveCheckIn() || !activityEnrollment.getEnrollment().haveCheckIn()) {
+                skipped++;
+                continue;
+            }
+            eligibleEnrollmentIds.add(activityEnrollment.getEnrollmentId());
+        }
+
+        int sent = 0;
+        int failed = 0;
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var sends = eligibleEnrollmentIds.stream().map(enrollmentId -> CompletableFuture.supplyAsync(() -> {
+                try {
+                    sendActivityCertificateByEmail(eventId, activityId, enrollmentId, requesterId);
+                    return true;
+                } catch (RuntimeException exception) {
+                    log.warn("Falha ao enviar certificado da atividade {} para a inscrição {}",
+                            activityId, enrollmentId, exception);
+                    return false;
+                }
+            }, executor)).toList();
+            CompletableFuture.allOf(sends.toArray(CompletableFuture[]::new)).join();
+            for (var send : sends) {
+                if (send.join()) sent++;
+                else failed++;
+            }
+        }
+        return "Certificados enviados: " + sent + ". Inscrições sem presença elegível ignoradas: " + skipped
+                + ". Falhas no envio: " + failed + ".";
     }
 
     public GeneratedCertificate buildEventCertificate(Long eventId, Long enrollmentId, UUID requesterId) {

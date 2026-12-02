@@ -158,6 +158,18 @@ public class ActivitiesEnrollmentsController {
         );
     }
 
+    @Operation(summary = "Lista atividades em que um usuário está inscrito",
+            description = "Operação de gerência. Retorna as atividades de um evento com inscrição ativa do usuário informado; exige permissão para editar o evento.")
+    @GetMapping("/{eventId}/users/{userId}/activities/subscriptions")
+    public ResponseEntity<CursorPage<ActivityDTO>> getUserSubscribedActivities(
+            @PathVariable Long eventId, @PathVariable UUID userId,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(activitiesEnrollmentsServices.listUserSubscriptionsByCursor(
+                extractUserId(jwt), eventId, userId, cursor, pageSize));
+    }
+
     @Operation(
             summary = "Lista atividades do usuário em conflito de horário",
             description = "Retorna uma lista paginada (por cursor) das atividades nas quais o usuário autenticado já está inscrito e que possuem sobreposição de horário com a atividade especificada."

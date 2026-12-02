@@ -60,6 +60,18 @@ class CheckInControllerTest {
         verify(checkInService).markAttendanceManually(31L, 72L, managerId);
     }
 
+    @Test
+    void markAllAttendanceDelegatesActivityAndManagerAndReturnsCount() {
+        UUID managerId = UUID.randomUUID();
+        when(checkInService.markAllActiveAttendanceManually(31L, managerId)).thenReturn(4);
+
+        var response = controller.markAllAttendanceManually(31L, jwt(managerId));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().response()).contains("4 inscrito(s)");
+        verify(checkInService).markAllActiveAttendanceManually(31L, managerId);
+    }
+
     private static Jwt jwt(UUID userId) {
         return Jwt.withTokenValue("token")
                 .header("alg", "none")
