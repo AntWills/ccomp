@@ -3,6 +3,7 @@ package com.ccomp.br.domain.events.core.web;
 import com.ccomp.br.domain.events.core.application.EventsServices;
 import com.ccomp.br.domain.events.core.dto.*;
 import com.ccomp.br.domain.events.core.enums.EnumEventStatus;
+import com.ccomp.br.domain.events.shared.dto.CapacityUpdateRequest;
 import com.ccomp.br.shared.dto.MessageResponse;
 import com.ccomp.br.shared.exceptions.ErrorResponse;
 import com.ccomp.br.shared.utils.CursorPage;
@@ -252,6 +253,32 @@ public class EventsController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ResponseEntity.ok(eventsServices.update(request, eventId, extractUserId(jwt)));
+    }
+
+    @PatchMapping("{eventId}/capacity")
+    @Operation(
+            summary = "Atualiza a capacidade máxima de um evento",
+            description = "Altera o limite de inscrições do evento. `maxCapacity` deve ser um inteiro maior ou igual a zero; use `null` para remover o limite. Requer JWT do proprietário, de um editor ativo, MODERATOR ou ADMIN."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Capacidade atualizada"),
+            @ApiResponse(responseCode = "400", description = "ID inválido ou capacidade negativa",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Autenticação ausente ou inválida",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "Usuário sem permissão para editar o evento",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Evento não encontrado",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    public ResponseEntity<Void> updateEventCapacity(
+            @Valid @RequestBody CapacityUpdateRequest request,
+            @PathVariable Long eventId,
+            @AuthenticationPrincipal Jwt jwt
+
+    ){
+        eventsServices.updateCapacity(eventId, request, extractUserId(jwt));
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("{eventId}/status/{status}")

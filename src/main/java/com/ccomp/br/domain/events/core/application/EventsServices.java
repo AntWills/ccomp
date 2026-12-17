@@ -213,15 +213,13 @@ public class EventsServices {
 
     @Transactional
     @CacheEvict(cacheNames = {"public-highlights", "public-highlight-clubs", "public-highlight-news", "public-highlight-events"}, allEntries = true)
-    public EventDTO updateCapacity(Long eventId, CapacityUpdateRequest request, UUID userId) {
+    public void updateCapacity(Long eventId, CapacityUpdateRequest request, UUID userId) {
         Event event = eventRepository.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new ResourceNotFoundException("Evento não encontrado."));
         if (!eventAccessPolicy.canEdit(eventMapper.eventToEventDTO(event, LocalDateTime.now(clock)), userId))
             throw new AccessDeniedException("Você não tem permissão para alterar a capacidade deste evento.");
-        event.setMaxCapacity(request.maxCapacity());
-        Event saved = eventRepository.save(event);
-        eventCache.evict(saved);
-        return eventMapper.eventToEventDTO(saved, LocalDateTime.now(clock));
+        eventRepository.updateMaxCapacity(eventId, request.maxCapacity());
+        eventCache.evict(event);
     }
 
     @Transactional
