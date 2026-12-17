@@ -3,6 +3,7 @@ package com.ccomp.br.domain.events.core.persistence;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
@@ -19,4 +20,12 @@ public interface EventRepository extends JpaRepository<Event, Long>, JpaSpecific
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select event from Event event where event.id = :eventId")
     Optional<Event> findByIdForUpdate(@Param("eventId") Long eventId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE Event e
+        SET e.maxCapacity = :maxCapacity
+        WHERE e.id = :eventId
+        """)
+    int updateMaxCapacity(@Param("eventId") Long eventId, @Param("maxCapacity") Integer maxCapacity);
 }

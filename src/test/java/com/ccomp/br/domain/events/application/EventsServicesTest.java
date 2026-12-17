@@ -9,6 +9,7 @@ import com.ccomp.br.domain.events.core.dto.EventListItemDTO;
 import com.ccomp.br.domain.events.core.dto.EventSearchResult;
 import com.ccomp.br.domain.events.core.dto.EventsFilterRequest;
 import com.ccomp.br.domain.events.core.dto.UpdateEventDTO;
+import com.ccomp.br.domain.events.shared.dto.CapacityUpdateRequest;
 import com.ccomp.br.domain.events.core.enums.EnumEventCategory;
 import com.ccomp.br.domain.events.core.enums.EnumEventFormat;
 import com.ccomp.br.domain.events.core.enums.EnumEventStatus;
@@ -358,6 +359,66 @@ public class EventsServicesTest {
                     .hasMessage("Você não tem permissão para alterar o status deste evento.");
 
             verify(eventRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Update Capacity - Capacidade do Evento")
+    class UpdateCapacity {
+
+        @Test
+        @DisplayName("Atualiza a capacidade e invalida o cache quando o usuário tem permissão")
+        void updateCapacityUpdatesValueAndEvictsCache() {
+            when(eventRepository.findByIdForUpdate(eventId)).thenReturn(Optional.of(existingEvent));
+            when(eventMapper.eventToEventDTO(any(Event.class), any(LocalDateTime.class))).thenReturn(expectedEventDTO);
+            when(eventAccessPolicy.canEdit(expectedEventDTO, userId)).thenReturn(true);
+
+            eventsServices.updateCapacity(eventId, new CapacityUpdateRequest(25), userId);
+
+            InOrder order = inOrder(eventRepository, eventCache);
+            order.verify(eventRepository).updateMaxCapacity(eventId, 25);
+            order.verify(eventCache).evict(existingEvent);
+            verify(eventRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Aceita null para remover o limite de capacidade")
+        void updateCapacityAllowsUnlimitedCapacity() {
+            when(eventRepository.findByIdForUpdate(eventId)).thenReturn(Optional.of(existingEvent));
+            when(eventMapper.eventToEventDTO(any(Event.class), any(LocalDateTime.class))).thenReturn(expectedEventDTO);
+            when(eventAccessPolicy.canEdit(expectedEventDTO, userId)).thenReturn(true);
+
+            eventsServices.updateCapacity(eventId, new CapacityUpdateRequest(null), userId);
+
+            verify(eventRepository).updateMaxCapacity(eventId, null);
+            verify(eventCache).evict(existingEvent);
+        }
+
+        @Test
+        @DisplayName("Rejeita atualização quando o usuário não tem permissão")
+        void updateCapacityRejectsUnauthorizedUser() {
+            when(eventRepository.findByIdForUpdate(eventId)).thenReturn(Optional.of(existingEvent));
+            when(eventMapper.eventToEventDTO(any(Event.class), any(LocalDateTime.class))).thenReturn(expectedEventDTO);
+            when(eventAccessPolicy.canEdit(expectedEventDTO, userId)).thenReturn(false);
+
+            assertThatThrownBy(() -> eventsServices.updateCapacity(eventId, new CapacityUpdateRequest(25), userId))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage("Você não tem permissão para alterar a capacidade deste evento.");
+
+            verify(eventRepository, never()).updateMaxCapacity(any(), any());
+            verifyNoInteractions(eventCache);
+        }
+
+        @Test
+        @DisplayName("Lança ResourceNotFoundException quando o evento não existe")
+        void updateCapacityRejectsUnknownEvent() {
+            when(eventRepository.findByIdForUpdate(eventId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> eventsServices.updateCapacity(eventId, new CapacityUpdateRequest(25), userId))
+                    .isInstanceOf(com.ccomp.br.shared.exceptions.ResourceNotFoundException.class)
+                    .hasMessage("Evento não encontrado.");
+
+            verifyNoInteractions(eventMapper, eventAccessPolicy, eventCache);
         }
     }
 
