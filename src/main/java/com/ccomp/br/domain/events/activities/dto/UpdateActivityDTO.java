@@ -36,8 +36,9 @@ public record UpdateActivityDTO(
 
         EnumActivityType type,
 
+        @Deprecated
         @PositiveOrZero(message = "A capacidade máxima não pode ser negativa.")
-        @Schema(description = "Número máximo de inscrições ativas. Null mantém o valor atual neste PATCH; use PUT /api/events/activities/{id}/capacity com null para remover o limite.", example = "40")
+        @Schema(deprecated = true, description = "Campo legado, aceito por compatibilidade com clientes existentes, mas ignorado neste PATCH. Use PUT /api/events/activities/{activityId}/capacity para alterar a capacidade; envie null para capacidade ilimitada.", example = "40")
         Integer maxCapacity
 ) {
     @AssertTrue(message = "A data de início não pode ser posterior à data de término")

@@ -6,6 +6,7 @@ import com.ccomp.br.domain.events.activities.dto.ActivityDTO;
 import com.ccomp.br.domain.events.activities.dto.CreateActivityDTO;
 import com.ccomp.br.domain.events.activities.dto.EventActivityDTO;
 import com.ccomp.br.domain.events.activities.dto.UpdateActivityDTO;
+import com.ccomp.br.domain.events.shared.dto.CapacityUpdateRequest;
 import com.ccomp.br.shared.dto.MessageResponse;
 import com.ccomp.br.shared.exceptions.UserNotFoundException;
 import com.ccomp.br.shared.utils.CursorPage;
@@ -72,6 +73,16 @@ class ActivitiesControllerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isSameAs(expected);
+    }
+
+    @Test
+    void updateActivityCapacityRemovesLimitAndReturnsNoContent() {
+        UUID userId = UUID.randomUUID();
+        var response = controller.updateActivityCapacity(44L, new CapacityUpdateRequest(null), jwt(userId));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(response.getBody()).isNull();
+        verify(activityServices).updateActivityCapacity(userId, 44L, new CapacityUpdateRequest(null));
     }
 
     @Test

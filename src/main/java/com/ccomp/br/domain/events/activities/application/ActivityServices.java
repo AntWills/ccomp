@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.ccomp.br.domain.events.activities.dto.*;
 import com.ccomp.br.domain.events.activities.persistence.EventActivityDslRepository;
 import com.ccomp.br.domain.events.activities.persistence.ActivityCache;
+import com.ccomp.br.domain.events.enrollments.persistence.EnrollmentCapacityCache;
 import com.ccomp.br.domain.events.core.application.EventAccessPolicy;
 import com.ccomp.br.domain.events.core.dto.EventDTO;
 import com.ccomp.br.domain.events.core.persistence.EventCache;
@@ -22,6 +23,7 @@ import com.ccomp.br.domain.events.guests.application.GuestService;
 import com.ccomp.br.domain.events.instructor.application.InstructorService;
 import com.ccomp.br.domain.events.certificate.persistence.ActivityCertificateTemplateRepository;
 import com.ccomp.br.domain.events.core.external.EventStorageCleanupRequested;
+import com.ccomp.br.domain.events.shared.dto.CapacityUpdateRequest;
 import com.ccomp.br.shared.exceptions.AccessDeniedException;
 import com.ccomp.br.shared.exceptions.ResourceNotFoundException;
 import com.ccomp.br.shared.utils.CursorPage;
@@ -32,6 +34,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.cache.annotation.CacheEvict;
+import com.ccomp.br.shared.cache.CacheNames;
 
 @Service
 @Slf4j
@@ -150,6 +154,23 @@ public class ActivityServices {
         activityCache.evict(activitySaved);
         
         return activityMapper.eventActivityToActivityDTO(activitySaved);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.ACTIVITY_ENROLLMENT_CAPACITY, key = "#activityId")
+    public void updateActivityCapacity(UUID userId, Long activityId,
+                                      CapacityUpdateRequest request) {
+        EventActivity activity = activityRepository.findByIdForUpdate(activityId)
+                .orElseThrow(() -> new ResourceNotFoundException("Atividade não existe."));
+
+        EventDTO event = eventCache.findById(activity.getEventId())
+                .orElseThrow(() -> new ResourceNotFoundException("Evento não existe."));
+        if (!eventAccessPolicy.canEdit(event, userId))
+            throw new AccessDeniedException("O usuario não tem acesso a este recurso.");
+
+        activity.setMaxCapacity(request.maxCapacity());
+        EventActivity savedActivity = activityRepository.save(activity);
+        activityCache.evict(savedActivity);
     }
 
     @Transactional

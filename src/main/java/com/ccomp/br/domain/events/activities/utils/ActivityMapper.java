@@ -16,5 +16,6 @@ public interface ActivityMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "event", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "maxCapacity", ignore = true)
     void updateEventActivityFromRequest(UpdateActivityDTO request, @MappingTarget EventActivity activity);
 }

@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.ccomp.br.domain.events.activities.dto.*;
 import com.ccomp.br.domain.events.activities.application.ActivityServices;
+import com.ccomp.br.domain.events.shared.dto.CapacityUpdateRequest;
 import com.ccomp.br.shared.dto.MessageResponse;
 import com.ccomp.br.shared.exceptions.UserNotFoundException;
 import com.ccomp.br.shared.utils.CursorPage;
@@ -90,6 +91,25 @@ public class ActivitiesController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ResponseEntity.ok(activityServices.updateActivity(extractUserId(jwt), id, request));
+    }
+
+    @Operation(summary = "Atualiza a capacidade de inscrições de uma atividade",
+            description = "Define o limite máximo como um inteiro maior ou igual a zero. Envie `null` em `maxCapacity` para remover o limite e permitir inscrições sem limite de capacidade. Requer JWT do proprietário do evento, de editor ativo, MODERATOR ou ADMIN.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Capacidade atualizada"),
+            @ApiResponse(responseCode = "400", description = "ID inválido ou capacidade negativa"),
+            @ApiResponse(responseCode = "401", description = "Autenticação ausente ou inválida"),
+            @ApiResponse(responseCode = "403", description = "Usuário sem permissão para editar a capacidade da atividade"),
+            @ApiResponse(responseCode = "404", description = "Atividade ou evento não encontrado")
+    })
+    @PutMapping("/activities/{activityId}/capacity")
+    public ResponseEntity<Void> updateActivityCapacity(
+            @PathVariable Long activityId,
+            @Valid @RequestBody CapacityUpdateRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        activityServices.updateActivityCapacity(extractUserId(jwt), activityId, request);
+        return ResponseEntity.noContent().build();
     }
 
     private UUID extractUserId(Jwt jwt) {

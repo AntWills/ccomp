@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.ccomp.br.domain.events.activities.dto.ActivityDTO;
+import com.ccomp.br.domain.events.shared.dto.CapacityUpdateRequest;
 import com.ccomp.br.domain.events.activities.dto.EventActivityDTO;
 import com.ccomp.br.domain.events.activities.dto.CreateActivityDTO;
 import com.ccomp.br.domain.events.activities.dto.UpdateActivityDTO;
@@ -201,6 +202,54 @@ public class ActivityServicesTest {
             assertThatThrownBy(() -> activityServices.updateActivity(userId, activityId, request))
                     .isInstanceOf(AccessDeniedException.class);
             verify(activityRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Update Activity Capacity - Atualizar capacidade da atividade")
+    class UpdateActivityCapacity {
+
+        @Test
+        void updateActivityCapacityRemovesLimitForEventManager() {
+            when(activityRepository.findByIdForUpdate(activityId)).thenReturn(Optional.of(existingActivity));
+            when(existingActivity.getEventId()).thenReturn(eventId);
+            when(eventCache.findById(eventId)).thenReturn(Optional.of(eventDTO));
+            when(eventAccessPolicy.canEdit(eventDTO, userId)).thenReturn(true);
+            when(activityRepository.save(existingActivity)).thenReturn(existingActivity);
+
+            activityServices.updateActivityCapacity(userId, activityId, new CapacityUpdateRequest(null));
+
+            verify(existingActivity).setMaxCapacity(null);
+            verify(activityRepository).save(existingActivity);
+            verify(activityCache).evict(existingActivity);
+        }
+
+        @Test
+        void updateActivityCapacityRejectsNonManager() {
+            when(activityRepository.findByIdForUpdate(activityId)).thenReturn(Optional.of(existingActivity));
+            when(existingActivity.getEventId()).thenReturn(eventId);
+            when(eventCache.findById(eventId)).thenReturn(Optional.of(eventDTO));
+            when(eventAccessPolicy.canEdit(eventDTO, userId)).thenReturn(false);
+
+            assertThatThrownBy(() -> activityServices.updateActivityCapacity(
+                    userId, activityId, new CapacityUpdateRequest(30)))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            verify(existingActivity, never()).setMaxCapacity(any());
+            verify(activityRepository, never()).save(any());
+            verifyNoInteractions(activityCache);
+        }
+
+        @Test
+        void updateActivityCapacityRejectsUnknownActivity() {
+            when(activityRepository.findByIdForUpdate(activityId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> activityServices.updateActivityCapacity(
+                    userId, activityId, new CapacityUpdateRequest(30)))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessage("Atividade não existe.");
+
+            verifyNoInteractions(eventCache, eventAccessPolicy, activityCache);
         }
     }
 
