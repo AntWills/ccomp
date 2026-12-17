@@ -14,6 +14,7 @@ import com.ccomp.br.domain.events.core.dto.CreateEventDTO;
 import com.ccomp.br.domain.events.core.dto.EventsFilterRequest;
 import com.ccomp.br.domain.events.core.dto.UpdateEventDTO;
 import com.ccomp.br.domain.events.core.dto.EventListItemDTO;
+import com.ccomp.br.domain.events.shared.dto.CapacityUpdateRequest;
 import com.ccomp.br.domain.events.core.enums.EnumEventStatus;
 import com.ccomp.br.domain.events.core.web.EventsController;
 import com.ccomp.br.shared.dto.MessageResponse;
@@ -58,6 +59,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 @ExtendWith(MockitoExtension.class)
 class EventsControllerTest {
@@ -204,6 +206,37 @@ class EventsControllerTest {
         var requestCaptor = org.mockito.ArgumentCaptor.forClass(UpdateEventDTO.class);
         verify(eventsServices).update(requestCaptor.capture(), eq(9L), eq(USER_ID));
         assertThat(requestCaptor.getValue().title()).isEqualTo("Novo evento");
+    }
+
+    @Test
+    void mvcUpdateEventCapacityReturnsNoContentAndPassesCapacityAndAuthenticatedSubject() throws Exception {
+        mockMvc.perform(patch("/api/events/9/capacity")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"max_capacity\":75}"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(eventsServices).updateCapacity(9L, new CapacityUpdateRequest(75), USER_ID);
+    }
+
+    @Test
+    void mvcUpdateEventCapacityAcceptsNullForUnlimitedCapacity() throws Exception {
+        mockMvc.perform(patch("/api/events/9/capacity")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"max_capacity\":null}"))
+                .andExpect(status().isNoContent());
+
+        verify(eventsServices).updateCapacity(9L, new CapacityUpdateRequest(null), USER_ID);
+    }
+
+    @Test
+    void mvcUpdateEventCapacityRejectsNegativeCapacity() throws Exception {
+        mockMvc.perform(patch("/api/events/9/capacity")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"max_capacity\":-1}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(eventsServices);
     }
 
     @Test
